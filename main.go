@@ -11,6 +11,53 @@ import (
 	"time"
 )
 
+//func main() {
+//	// Пример 1: Выполнение команды обновления CachyOS (paru -Syu --noconfirm)
+//	// ВНИМАНИЕ: Запуск команд обновления системы может потребовать root прав
+//	// и обычно не рекомендуется делать это автоматически из другого приложения без явного согласия пользователя.
+//	// Комментируем этот пример для безопасности.
+//	/*
+//	   fmt.Println("--- Пример обновления CachyOS (закомментировано для безопасности) ---")
+//	   updateCmd := "paru"
+//	   updateArgs := []string{"-Syu", "--noconfirm"}
+//	   updateOutput, err := executeCommand(updateCmd, updateArgs...)
+//	   if err != nil {
+//	       log.Printf("Ошибка при выполнении обновления: %v", err)
+//	   } else {
+//	       fmt.Printf("Вывод обновления:\n%s\n", updateOutput)
+//	   }
+//	*/
+//
+//	// Пример 2: Получение статистики Docker (docker stats --no-stream)
+//	fmt.Println("--- Пример получения статистики Docker ---")
+//	dockerCmd := "echo \"6127\" | sudo -S docker ps -a"
+//	//dockerArgs := []string{"stats", "--no-stream", "--format", "table {{.Container}}\t{{.CPUPerc}}\t{{.MemUsage}}"} // Форматируем вывод для читаемости
+//	//dockerOutput, err := services.ExecuteCommand(dockerCmd, dockerArgs...)
+//	dockerOutput, err := services.ExecuteShellCommand(dockerCmd)
+//	if err != nil {
+//		log.Printf("Ошибка при выполнении 'docker stats': %v", err)
+//		// Вывод может быть частичным, если команда завершилась с ошибкой
+//		// fmt.Printf("Частичный вывод docker stats (если был):\n%s\n", dockerOutput)
+//	} else {
+//		// Записываем результат в переменную
+//		statsResult := dockerOutput
+//		// Выводим результат
+//		fmt.Printf("Результат команды 'docker stats':\n%s\n", statsResult)
+//	}
+//
+//	// Пример 3: Другая команда, например, получить текущую дату
+//	fmt.Println("--- Пример получения текущей даты ---")
+//	dateCmd := "date"
+//	dateOutput, err := services.ExecuteCommand(dateCmd) // Нет аргументов
+//	if err != nil {
+//		log.Printf("Ошибка при выполнении 'date': %v", err)
+//	} else {
+//		currentDate := dateOutput
+//		fmt.Printf("Текущая дата:\n%s\n", currentDate)
+//	}
+//
+//}
+
 func main() {
 	// Получаем имя агента из переменной окружения
 	agentName := os.Getenv("AGENT_NAME")
@@ -22,6 +69,18 @@ func main() {
 	hostAddress := os.Getenv("HOST_ADDRESS")
 	if hostAddress == "" {
 		log.Fatal("FATAL: Environment variable HOST_ADDRESS is required but not set. Application cannot start.")
+	}
+
+	// Получаем логин для выполнения команд (по умолчанию admin)
+	executorLogin := os.Getenv("EXECUTOR_LOGIN")
+	if executorLogin == "" {
+		executorLogin = "admin"
+	}
+
+	// Получаем пароль для выполнения команд (по умолчанию password)
+	executorPassword := os.Getenv("EXECUTOR_PASSWORD")
+	if executorPassword == "" {
+		executorPassword = "password"
 	}
 
 	// Получаем порт из переменной окружения (по умолчанию 8080)
@@ -53,12 +112,15 @@ func main() {
 	// Создаём сервис для health check
 	healthService := services.NewHealthService(agentName)
 
-	// Создаём контроллер
+	// Создаём контроллеры
 	healthController := controllers.NewHealthController(healthService)
+	executorController := controllers.NewExecutorController(executorLogin, executorPassword)
 
 	// Регистрируем обработчики с middleware для логирования
 	http.HandleFunc("/health", healthController.LoggingMiddleware(healthController.HealthHandler))
 	http.HandleFunc("/", healthController.LoggingMiddleware(healthController.RootHandler))
+	http.HandleFunc("/execute", executorController.LoggingMiddleware(executorController.ExecuteCommandHandler))
+	http.HandleFunc("/execute-shell", executorController.LoggingMiddleware(executorController.ExecuteShellCommandHandler))
 
 	// Добавляем CORS обработчик для preflight запросов
 	http.HandleFunc("/cors", healthController.CORSHandler)
